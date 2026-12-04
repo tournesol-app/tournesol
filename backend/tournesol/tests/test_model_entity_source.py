@@ -211,7 +211,6 @@ class EntitySourceTestCase(TestCase):
 
         source = EntitySource.get_or_create_from_uid(f"yt:{generate_youtube_channel_id()}")
 
-        source.refresh_from_db()
         self.assertDictEqual(source.metadata, CHANNEL_METADATA)
         self.assertIsNotNone(source.metadata_timestamp)
         self.assertEqual(source.last_metadata_request_at, source.metadata_timestamp)
