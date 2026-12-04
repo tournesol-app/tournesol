@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Box, Chip, Grid } from '@mui/material';

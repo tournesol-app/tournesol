@@ -2,8 +2,8 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
-import { MemoryRouter } from 'react-router-dom';
-import { Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
+import { Route, Routes } from 'react-router';
 import configureStore, {
   MockStoreCreator,
   MockStoreEnhanced,
