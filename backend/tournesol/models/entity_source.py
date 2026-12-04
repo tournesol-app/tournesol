@@ -67,8 +67,14 @@ class EntitySource(models.Model):
             return existing_source
 
         metadata = cls.fetch_metadata(uid)
+        fetched_at = timezone.now()
         source, _created = cls.objects.get_or_create(
-            uid=uid, defaults={"metadata": metadata}
+            uid=uid,
+            defaults={
+                "metadata": metadata,
+                "metadata_timestamp": fetched_at,
+                "last_metadata_request_at": fetched_at,
+            },
         )
         return source
 

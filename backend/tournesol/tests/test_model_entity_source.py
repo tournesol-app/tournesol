@@ -6,7 +6,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from tournesol.tests.factories.subscription import EntitySourceFactory
+from tournesol.models import EntitySource
+from tournesol.tests.factories.subscription import EntitySourceFactory, generate_youtube_channel_id
 
 CHANNEL_ID = "UCH8TsmKEX_PR4jxsg2W3vOg"
 CHANNEL_UID = f"yt:{CHANNEL_ID}"
@@ -199,6 +200,21 @@ class EntitySourceTestCase(TestCase):
         self.assertDictEqual(self.entity_source.metadata, {})
         self.assertIsNone(self.entity_source.metadata_timestamp)
         self.assertIsNone(self.entity_source.last_metadata_request_at)
+
+    @patch("tournesol.utils.api_youtube.get_channel_metadata")
+    def test_get_or_create_from_uid_sets_the_metadata_timestamps(self, mock_get_channel_metadata):
+        """
+        A source created by `get_or_create_from_uid` has fresh metadata, so it
+        should not need to be refreshed.
+        """
+        mock_get_channel_metadata.return_value = CHANNEL_METADATA
+
+        source = EntitySource.get_or_create_from_uid(f"yt:{generate_youtube_channel_id()}")
+
+        self.assertDictEqual(source.metadata, CHANNEL_METADATA)
+        self.assertIsNotNone(source.metadata_timestamp)
+        self.assertEqual(source.last_metadata_request_at, source.metadata_timestamp)
+        self.assertFalse(source.metadata_needs_to_be_refreshed())
 
     def test_clean(self):
         self.entity_source.metadata = None
