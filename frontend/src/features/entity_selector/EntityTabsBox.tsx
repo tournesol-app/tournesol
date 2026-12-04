@@ -237,7 +237,6 @@ const EntityTabsBox = ({
         indicatorColor="secondary"
         value={tabValue}
         onChange={(e, value) => {
-          handleToggleDescription;
           setTabValue(value);
         }}
         variant="scrollable"
