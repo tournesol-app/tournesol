@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { RedirectState } from 'src/features/login';
 import { useLoginState } from 'src/hooks';
 import { extractVideoId } from 'src/utils/video';

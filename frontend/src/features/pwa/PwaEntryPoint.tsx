@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSelector } from 'react-redux';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 
 import { useCurrentPoll, useLoginState } from 'src/hooks';
 import { selectSettings } from 'src/features/settings/userSettingsSlice';
