@@ -348,7 +348,7 @@ const startHistoryCapture = async () =>
         .difference(sentVideoIdSet)
         .difference(skippedVideoIdSet);
 
-      let newVideosToSend = new Set();
+      let newVideosToSend = new Set(); // eslint-disable-line no-useless-assignment
 
       try {
         newVideosToSend = await skipPreviouslyImported(videosToSend);

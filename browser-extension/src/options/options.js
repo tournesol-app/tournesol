@@ -138,7 +138,7 @@ const saveLocalPreferences = async () => {
     });
   } catch (reason) {
     error = true;
-    console.log(error);
+    console.log(reason);
   }
 
   if (error) {

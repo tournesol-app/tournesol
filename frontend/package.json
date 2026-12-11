@@ -47,9 +47,6 @@
     "prepare": "cd .. && husky install frontend/.husky",
     "i18n:parse": "i18next-cli extract"
   },
-  "eslintConfig": {
-    "extends": "react-app"
-  },
   "devDependencies": {
     "@testing-library/dom": ">=5",
     "@testing-library/jest-dom": "^5.16",
