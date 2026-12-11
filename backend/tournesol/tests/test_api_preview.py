@@ -1,8 +1,9 @@
+from io import BytesIO
 from unittest.mock import patch
 
 import requests
 from django.test import TestCase
-from PIL import Image
+from PIL import Image, ImageDraw
 from requests import Response
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -11,6 +12,7 @@ from backoffice.models import FAQEntry
 from core.tests.factories.user import UserFactory
 from tournesol.entities.video import TYPE_VIDEO
 from tournesol.models import Entity, EntityPollRating
+from tournesol.views.previews import DynamicWebsitePreviewRecommendations
 
 from .factories.entity import VideoCriteriaScoreFactory, VideoFactory
 
@@ -466,6 +468,57 @@ class DynamicRecommendationsPreviewTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"], "image/jpeg")
         self.assertNotIn("Content-Disposition", response.headers)
+
+    @patch.object(requests.Session, "get", mock_yt_thumbnail_response)
+    @patch.object(
+        DynamicWebsitePreviewRecommendations,
+        "draw_recommendation_box",
+        autospec=True,
+        side_effect=DynamicWebsitePreviewRecommendations.draw_recommendation_box,
+    )
+    def test_preview_internal_route_draws_best_recommendations(self, draw_box_mock):
+        """
+        The three best recommendations are drawn one below the other, each
+        with its title, its metadata and its Tournesol score.
+        """
+        for score in [0, 10, 50, 60]:
+            video = VideoFactory(
+                metadata__views=score * 1000,
+                tournesol_score=score,
+                n_comparisons=score + 1,
+                n_contributors=score + 2,
+            )
+            VideoCriteriaScoreFactory(
+                entity=video, criteria="largely_recommended", score=score
+            )
+
+        response = self.client.get(f"{self.preview_internal_url}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "image/jpeg")
+        self.assertNotIn("Content-Disposition", response.headers)
+
+        preview = Image.open(BytesIO(response.content))
+        self.assertEqual(preview.format, "JPEG")
+        self.assertEqual(preview.size, (880, 480))
+        # 2 recommended videos (with score 50 and 60) are in the preview
+        self.assertEqual(draw_box_mock.call_count, 2)
+
+    @patch.object(ImageDraw.ImageDraw, "text", autospec=True, side_effect=ImageDraw.ImageDraw.text)
+    def test_preview_internal_route_without_matching_recommendations(self, draw_text_mock):
+        """
+        A message is drawn instead of the recommendations when none of them
+        matches the search criteria.
+        """
+        video = VideoFactory(metadata__language="en")
+        VideoCriteriaScoreFactory(entity=video, criteria="largely_recommended")
+
+        response = self.client.get(f"{self.preview_internal_url}/?metadata[language]=fr")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "image/jpeg")
+        self.assertNotIn("Content-Disposition", response.headers)
+
+        drawn_texts = [text_call.args[2] for text_call in draw_text_mock.call_args_list]
+        self.assertIn("No video corresponds to search criteria.", drawn_texts)
 
     def test_preview_redirection(self):
         for url in self.preview_urls:
