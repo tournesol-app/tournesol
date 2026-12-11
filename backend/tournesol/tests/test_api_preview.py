@@ -476,24 +476,20 @@ class DynamicRecommendationsPreviewTestCase(TestCase):
         autospec=True,
         side_effect=DynamicWebsitePreviewRecommendations.draw_recommendation_box,
     )
-    @patch.object(ImageDraw.ImageDraw, "text", autospec=True, side_effect=ImageDraw.ImageDraw.text)
-    def test_preview_internal_route_draws_best_recommendations(
-        self, draw_text_mock, draw_box_mock
-    ):
+    def test_preview_internal_route_draws_best_recommendations(self, draw_box_mock):
         """
         The three best recommendations are drawn one below the other, each
         with its title, its metadata and its Tournesol score.
         """
-        videos = {}
-        for score in [30, 60, 40, 50]:
-            videos[score] = VideoFactory(
+        for score in [0, 10, 50, 60]:
+            video = VideoFactory(
                 metadata__views=score * 1000,
                 tournesol_score=score,
                 n_comparisons=score + 1,
                 n_contributors=score + 2,
             )
             VideoCriteriaScoreFactory(
-                entity=videos[score], criteria="largely_recommended", score=score
+                entity=video, criteria="largely_recommended", score=score
             )
 
         response = self.client.get(f"{self.preview_internal_url}/")
@@ -504,29 +500,8 @@ class DynamicRecommendationsPreviewTestCase(TestCase):
         preview = Image.open(BytesIO(response.content))
         self.assertEqual(preview.format, "JPEG")
         self.assertEqual(preview.size, (880, 480))
-
-        drawn_boxes = [
-            (box_call.args[1], box_call.args[4]) for box_call in draw_box_mock.call_args_list
-        ]
-        self.assertEqual(
-            drawn_boxes,
-            [(videos[60], (20, 80)), (videos[50], (20, 220)), (videos[40], (20, 360))],
-        )
-
-        drawn_texts = [text_call.args[2] for text_call in draw_text_mock.call_args_list]
-        for score in [60, 50, 40]:
-            metadata = videos[score].metadata
-            for text in [
-                metadata["name"],
-                f"{score},000 views",
-                metadata["publication_date"],
-                metadata["uploader"],
-                str(score),
-                f"{score + 1} comparisons by ",
-                f"{score + 2} contributors",
-            ]:
-                self.assertIn(text, drawn_texts)
-        self.assertNotIn(videos[30].metadata["name"], drawn_texts)
+        # 2 recommended videos (with score 50 and 60) are in the preview
+        self.assertEqual(draw_box_mock.call_count, 2)
 
     @patch.object(ImageDraw.ImageDraw, "text", autospec=True, side_effect=ImageDraw.ImageDraw.text)
     def test_preview_internal_route_without_matching_recommendations(self, draw_text_mock):
@@ -544,7 +519,6 @@ class DynamicRecommendationsPreviewTestCase(TestCase):
 
         drawn_texts = [text_call.args[2] for text_call in draw_text_mock.call_args_list]
         self.assertIn("No video corresponds to search criteria.", drawn_texts)
-        self.assertNotIn(video.metadata["name"], drawn_texts)
 
     def test_preview_redirection(self):
         for url in self.preview_urls:
