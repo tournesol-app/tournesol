@@ -1,6 +1,14 @@
 name: Frontend lint and tests
 
-on: [push, pull_request]
+on:
+  push:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
 
 defaults:
   run:
