@@ -22,10 +22,33 @@ logger = logging.getLogger(__name__)
 FEED_CONTEXT_MAX_LENGTH = 2000
 FEED_CONTEXT_FOLLOW_POST = "follow_post"
 FEED_CONTEXT_FOLLOW_REPOST = "follow_repost"
+FEED_CONTEXT_TRUSTED_POST = "trusted_source_post"
+FEED_CONTEXT_TRUSTED_REPOST = "trusted_source_repost"
+
+# Option B: trust is folded into kind="follow" Socials weights (no solidago change).
+WEIGHT_FOLLOW = 1.0
+WEIGHT_TRUSTED = 0.5
+
+# initially, we take Le Monde as only trusted source
+TRUSTED_SOURCES: list[FollowedAccount] = [
+    FollowedAccount(did="did:plc:qqxqxgdu5z3he2piqfbfaku4", handle="lemonde.fr"),
+]
 
 
 def _author_did_from_at_uri(at_uri: str) -> str:
     return at_uri.removeprefix("at://").split("/", 1)[0]
+
+
+def _social_weight(did: str, followed_dids: set[str], trusted_dids: set[str]) -> float:
+    is_follow = did in followed_dids
+    is_trusted = did in trusted_dids
+    if is_follow and is_trusted:
+        return WEIGHT_FOLLOW + WEIGHT_TRUSTED
+    if is_follow:
+        return WEIGHT_FOLLOW
+    if is_trusted:
+        return WEIGHT_TRUSTED
+    raise ValueError(f"DID {did} is neither followed nor trusted")
 
 
 def _feed_context_reason(kind: str, did: str, handle: str | None) -> dict[str, str]:
@@ -56,6 +79,28 @@ def _encode_feed_context(reasons: list[dict[str, str]]) -> str | None:
         items.pop()
 
 
+def _append_source_reasons(
+    reasons_by_cid: dict[str, list[dict[str, str]]],
+    cid: str,
+    actor_did: str,
+    *,
+    followed_dids: set[str],
+    trusted_dids: set[str],
+    handle_by_did: dict[str, str],
+    follow_kind: str,
+    trusted_kind: str,
+) -> None:
+    handle = handle_by_did.get(actor_did)
+    if actor_did in followed_dids:
+        reasons_by_cid.setdefault(cid, []).append(
+            _feed_context_reason(follow_kind, actor_did, handle)
+        )
+    if actor_did in trusted_dids:
+        reasons_by_cid.setdefault(cid, []).append(
+            _feed_context_reason(trusted_kind, actor_did, handle)
+        )
+
+
 class ChronofairD4gFeed(AtprotoFeed):
     def __init__(self, feed_key: str):
         self.feed_key = feed_key
@@ -66,6 +111,7 @@ class ChronofairD4gFeed(AtprotoFeed):
         records: list[AtprotoCompactRecord],
         requester_did: str,
         followed_dids: list[str],
+        trusted_dids: list[str],
         seen_records: list[AtprotoSeenRecord],
     ) -> Poll:
         # TODO populate past_recommendations (posts with interactionSeen)
@@ -130,18 +176,28 @@ class ChronofairD4gFeed(AtprotoFeed):
             ]
         )
 
+        followed_set = set(followed_dids)
+        trusted_set = set(trusted_dids)
+        source_dids = followed_set | trusted_set
         follow_timestamp = int(time.time())
+        # Option B: encode trust as elevated/lowered kind="follow" weights.
         socials = Socials(
             [
-                [requester_did, followed_did, "follow", 1.0, follow_timestamp]
-                for followed_did in followed_dids
+                [
+                    requester_did,
+                    did,
+                    "follow",
+                    _social_weight(did, followed_set, trusted_set),
+                    follow_timestamp,
+                ]
+                for did in source_dids
             ],
             columns=["by", "to", "kind", "weight", "timestamp"],
         )
 
         usernames = (
             {requester_did}
-            | set(followed_dids)
+            | source_dids
             | {record.did for record in reposts}
             | {entity["author"] for entity in candidate_entities.values()}
         )
@@ -170,7 +226,9 @@ class ChronofairD4gFeed(AtprotoFeed):
             db.get_records_seen_by_user(self.feed_key, did=requester_did),
         )
         followed_dids = [follow.did for follow in follows]
-        records = await db.get_records_by_posters(followed_dids)
+        trusted_dids = [source.did for source in TRUSTED_SOURCES]
+        poster_dids = list(dict.fromkeys([*followed_dids, *trusted_dids]))
+        records = await db.get_records_by_posters(poster_dids)
         if not records:
             return self._skeleton([], None)
 
@@ -178,6 +236,7 @@ class ChronofairD4gFeed(AtprotoFeed):
             records=records,
             requester_did=requester_did,
             followed_dids=followed_dids,
+            trusted_dids=trusted_dids,
             seen_records=seen_records,
         )
         feed_entities = self.recommender(
@@ -186,7 +245,9 @@ class ChronofairD4gFeed(AtprotoFeed):
             receiver_name=requester_did,
         )
 
-        skeleton_post_by_cid = self._skeleton_post_by_cid(records, follows)
+        skeleton_post_by_cid = self._skeleton_post_by_cid(
+            records, follows=follows, trusted_sources=TRUSTED_SOURCES
+        )
         page = [
             skeleton_post_by_cid[cid]
             for cid in feed_entities.names()
@@ -207,13 +268,18 @@ class ChronofairD4gFeed(AtprotoFeed):
     def _skeleton_post_by_cid(
         records: list[AtprotoCompactRecord],
         follows: list[FollowedAccount],
+        trusted_sources: list[FollowedAccount],
     ) -> dict[str, SkeletonFeedPost]:
         """Map each candidate entity cid to its skeleton post.
 
-        Posts from followed accounts map to themselves; posts known only through
-        a repost map to the original post with a repost reason.
+        Posts from followed/trusted accounts map to themselves; posts known only
+        through a repost map to the original post with a repost reason.
         """
-        handle_by_did = {follow.did: follow.handle for follow in follows}
+        followed_dids = {follow.did for follow in follows}
+        trusted_dids = {source.did for source in trusted_sources}
+        handle_by_did = {source.did: source.handle for source in trusted_sources}
+        handle_by_did.update({follow.did: follow.handle for follow in follows})
+
         reasons_by_cid: dict[str, list[dict[str, str]]] = {}
         post_uri_by_cid: dict[str, str] = {}
         repost_reason_by_cid: dict[str, SkeletonReasonRepost] = {}
@@ -221,12 +287,15 @@ class ChronofairD4gFeed(AtprotoFeed):
         for record in records:
             if record.is_repost:
                 continue
-            reasons_by_cid.setdefault(record.cid, []).append(
-                _feed_context_reason(
-                    FEED_CONTEXT_FOLLOW_POST,
-                    record.did,
-                    handle_by_did.get(record.did),
-                )
+            _append_source_reasons(
+                reasons_by_cid,
+                record.cid,
+                record.did,
+                followed_dids=followed_dids,
+                trusted_dids=trusted_dids,
+                handle_by_did=handle_by_did,
+                follow_kind=FEED_CONTEXT_FOLLOW_POST,
+                trusted_kind=FEED_CONTEXT_TRUSTED_POST,
             )
             post_uri_by_cid[record.cid] = record.at_uri
 
@@ -234,14 +303,17 @@ class ChronofairD4gFeed(AtprotoFeed):
             if not (record.is_repost and record.repost_subject_cid and record.repost_subject_uri):
                 continue
             subject_cid = record.repost_subject_cid
-            reasons_by_cid.setdefault(subject_cid, []).append(
-                _feed_context_reason(
-                    FEED_CONTEXT_FOLLOW_REPOST,
-                    record.did,
-                    handle_by_did.get(record.did),
-                )
+            _append_source_reasons(
+                reasons_by_cid,
+                subject_cid,
+                record.did,
+                followed_dids=followed_dids,
+                trusted_dids=trusted_dids,
+                handle_by_did=handle_by_did,
+                follow_kind=FEED_CONTEXT_FOLLOW_REPOST,
+                trusted_kind=FEED_CONTEXT_TRUSTED_REPOST,
             )
-            # Keep the earliest followed repost as the skeleton reason when the
+            # Keep the earliest source repost as the skeleton reason when the
             # subject is not already held as a direct post.
             if subject_cid not in post_uri_by_cid and subject_cid not in repost_reason_by_cid:
                 post_uri_by_cid[subject_cid] = record.repost_subject_uri
