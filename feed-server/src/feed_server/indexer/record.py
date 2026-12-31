@@ -2,7 +2,7 @@ import datetime
 import pathlib
 from dataclasses import dataclass
 
-import orjson
+import meteorjson as orjson
 from backports import zstd
 
 # From https://github.com/bluesky-social/jetstream/blob/main/pkg/models/zstd_dictionary

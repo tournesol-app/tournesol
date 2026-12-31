@@ -1,0 +1,36 @@
+name: Feed server lint and tests
+
+on:
+  push:
+    paths:
+      - 'feed-server/**'
+      - '.github/workflows/feed-server-ci.yml'
+  pull_request:
+    paths:
+      - 'feed-server/**'
+      - '.github/workflows/feed-server-ci.yml'
+
+defaults:
+  run:
+    working-directory: feed-server
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run Ruff
+        run: uv run ruff check --output-format github
+
+      - name: Run pytest
+        run: uv run pytest

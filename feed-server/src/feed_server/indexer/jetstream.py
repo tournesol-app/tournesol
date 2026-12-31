@@ -3,7 +3,7 @@ import logging
 from typing import Any
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import websockets
 
 from ..config import FEED_SERVER_JETSTREAM_USE_STORED_CURSOR

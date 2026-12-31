@@ -4,7 +4,7 @@ import time
 from contextlib import asynccontextmanager
 
 from feed_server.indexer.record import AtprotoCompactRecord
-import orjson
+import meteorjson as orjson
 from fastapi import FastAPI
 
 from feed_server import config

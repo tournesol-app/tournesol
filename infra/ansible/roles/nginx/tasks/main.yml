@@ -7,6 +7,14 @@
     install_recommends: no
     cache_valid_time: 3600
 
+- name: Set Certbot defaults
+  blockinfile:
+    path: /etc/letsencrypt/cli.ini
+    marker: "# {mark} ANSIBLE MANAGED CERTBOT DEFAULTS"
+    block: |
+      key-type = ecdsa
+      elliptic-curve = secp384r1
+
 - name: Set Nginx configuration
   template:
     src: nginx.conf.j2
