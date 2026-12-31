@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDrag } from '@use-gesture/react';
 import { Vector2 } from '@use-gesture/core/types';
@@ -151,6 +151,19 @@ const EntitySelectorInnerAuth = ({
     value.uid ?? ''
   );
 
+  const loadRatingRequestRef = useRef(0);
+  const currentUidRef = useRef(uid);
+
+  useEffect(() => {
+    currentUidRef.current = uid;
+  }, [uid]);
+
+  useEffect(() => {
+    return () => {
+      loadRatingRequestRef.current += 1;
+    };
+  }, [uid]);
+
   let showEntityInput = true;
   let showRatingControl = true;
 
@@ -161,19 +174,37 @@ const EntitySelectorInnerAuth = ({
   }
 
   const loadRating = useCallback(async () => {
+    // A race condition can occur if the `uid` changes between the moment the
+    // contributor rating is retrieved, and the moment it is passed to the
+    // `onChange` callback. Assigning a unique id here prevents to call
+    // `onChange` with stale data.
+    const requestId = ++loadRatingRequestRef.current;
+
+    // Help to stop the process when the UID changes. Should be called after
+    // each asynchronous HTTP call.
+    const isCurrentRequest = () =>
+      requestId === loadRatingRequestRef.current &&
+      currentUidRef.current === uid;
+
     setLoading(true);
+
     try {
       const contributorRating =
         await UsersService.usersMeContributorRatingsRetrieve({
           pollName,
           uid: uid || '',
         });
+
+      if (!isCurrentRequest()) return;
+
       onChange({
         uid,
         rating: contributorRating,
         ratingIsExpired: false,
       });
     } catch (err) {
+      if (!isCurrentRequest()) return;
+
       if (err?.status === 404) {
         try {
           const contributorRating =
@@ -184,20 +215,28 @@ const EntitySelectorInnerAuth = ({
                 is_public: options?.comparisonsCanBePublic === true,
               },
             });
+
+          if (!isCurrentRequest()) return;
+
           onChange({
             uid,
             rating: contributorRating,
             ratingIsExpired: false,
           });
         } catch (err) {
-          console.error('Failed to initialize contributor rating.', err);
+          if (isCurrentRequest()) {
+            console.error('Failed to initialize contributor rating.', err);
+          }
         }
       } else {
         console.error('Failed to retrieve contributor rating.', err);
       }
+    } finally {
+      if (isCurrentRequest()) {
+        setLoading(false);
+        setSlideIn(true);
+      }
     }
-    setLoading(false);
-    setSlideIn(true);
   }, [onChange, options?.comparisonsCanBePublic, pollName, uid]);
 
   /**
