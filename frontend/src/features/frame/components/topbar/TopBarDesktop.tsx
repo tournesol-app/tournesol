@@ -3,7 +3,7 @@ import React from 'react';
 import { FavoriteBorder } from '@mui/icons-material';
 import { Box, Button, Grid } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 import { useCurrentPoll } from 'src/hooks/useCurrentPoll';
 import AccountInfo from './AccountInfo';

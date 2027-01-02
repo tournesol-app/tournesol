@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 import { Button, ButtonGroup } from '@mui/material';
 import { Science, YouTube } from '@mui/icons-material';

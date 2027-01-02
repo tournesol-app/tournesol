@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router';
 
 import { useAppSelector } from 'src/app/hooks';
 import { isLoggedIn, selectLogin } from 'src/features/login';

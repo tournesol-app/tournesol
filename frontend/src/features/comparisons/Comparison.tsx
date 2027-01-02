@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { useSelector } from 'react-redux';
-import { useLocation, useNavigate, Location } from 'react-router-dom';
+import { useLocation, useNavigate, Location } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 
@@ -267,28 +267,42 @@ const Comparison = ({
     setIsLoading(true);
     setInitialComparison(null);
 
-    if (selectorA.uid !== uidA) {
-      setSelectorA({ uid: uidA, rating: null });
-    }
-    if (selectorB.uid !== uidB) {
-      setSelectorB({ uid: uidB, rating: null });
+    setSelectorA((current) =>
+      current.uid === uidA ? current : { uid: uidA, rating: null }
+    );
+    setSelectorB((current) =>
+      current.uid === uidB ? current : { uid: uidB, rating: null }
+    );
+
+    if (!uidA || !uidB) {
+      setIsLoading(false);
+      return;
     }
 
-    if (uidA && uidB)
-      UsersService.usersMeComparisonsRetrieve({
-        pollName,
-        uidA,
-        uidB,
+    let isCurrent = true;
+    const request = UsersService.usersMeComparisonsRetrieve({
+      pollName,
+      uidA,
+      uidB,
+    });
+
+    request
+      .then((comparison) => {
+        if (!isCurrent) return;
+        setInitialComparison(comparison);
+        setIsLoading(false);
       })
-        .then((comparison) => {
-          setInitialComparison(comparison);
-          setIsLoading(false);
-        })
-        .catch(() => {
-          setInitialComparison(null);
-          setIsLoading(false);
-        });
-  }, [pollName, uidA, uidB, selectorA.uid, selectorB.uid, isAutoFilling]);
+      .catch(() => {
+        if (!isCurrent) return;
+        setInitialComparison(null);
+        setIsLoading(false);
+      });
+
+    return () => {
+      isCurrent = false;
+      request.cancel();
+    };
+  }, [pollName, uidA, uidB, isAutoFilling]);
 
   /**
    * When the UI language changes, refresh the ratings to retrieve the
