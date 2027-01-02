@@ -174,10 +174,9 @@ const EntitySelectorInnerAuth = ({
   }
 
   const loadRating = useCallback(async () => {
-    // A race condition can occur if the `uid` changes between the moment the
-    // contributor rating is retrieved, and the moment it is passed to the
-    // `onChange` callback. Assigning a unique id here prevents to call
-    // `onChange` with stale data.
+    // A race condition can occur if `uid` changes while the contributor rating
+    // is being fetched. This request ID lets us ignore the response if a newer
+    // request has since started, preventing `onChange` from receiving stale data.
     const requestId = ++loadRatingRequestRef.current;
 
     // Help to stop the process when the UID changes. Should be called after
